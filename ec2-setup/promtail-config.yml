@@ -1,0 +1,78 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://157.241.107.158:3100/loki/api/v1/push
+    # استبدل YOUR_LOKI_SERVER_IP بـ IP السيرفر الثاني
+
+scrape_configs:
+  # Laravel Application Logs
+  - job_name: laravel
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: laravel
+          environment: production
+          __path__: /var/www/html/storage/logs/*.log
+    
+    pipeline_stages:
+      # Parse Laravel log format
+      - regex:
+          expression: '^\[(?P<timestamp>.*?)\] (?P<environment>\w+)\.(?P<level>\w+): (?P<message>.*?)(?P<context>\{.*\})?$'
+      
+      # Extract timestamp
+      - timestamp:
+          source: timestamp
+          format: '2006-01-02 15:04:05'
+      
+      # Add labels based on log level
+      - labels:
+          level:
+          environment:
+      
+      # Drop debug logs if needed (optional)
+      # - drop:
+      #     source: level
+      #     expression: "debug"
+
+  # Laravel Queue Worker Logs (optional)
+  - job_name: laravel-queue
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: laravel-queue
+          environment: production
+          __path__: /var/www/html/storage/logs/worker*.log
+
+  # Nginx Access Logs (optional)
+  - job_name: nginx-access
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: nginx
+          type: access
+          __path__: /var/log/nginx/access.log
+    
+    pipeline_stages:
+      - regex:
+          expression: '^(?P<remote_addr>[\w\.]+) - (?P<remote_user>[\w-]+) \[(?P<time_local>.*?)\] "(?P<method>\w+) (?P<request>.*?) (?P<protocol>.*?)" (?P<status>\d+) (?P<body_bytes_sent>\d+)'
+      - labels:
+          method:
+          status:
+
+  # Nginx Error Logs (optional)
+  - job_name: nginx-error
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: nginx
+          type: error
+          __path__: /var/log/nginx/error.log
